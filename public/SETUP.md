@@ -91,10 +91,45 @@ and never write the key itself into any file other than
    Write the alias lines below with your file-editing tool, exactly as shown
    with MODEL replaced, not with echo, and skip any alias the startup file
    already defines.
-   - Claude Code: do not change my global environment. Add this alias to the
-     same startup file, then tell me to open a new terminal and run
-     claude-malibu. It keeps any Anthropic key I already have away from Malibu:
-     alias claude-malibu='env -u ANTHROPIC_API_KEY ANTHROPIC_BASE_URL=https://api.malibu.tech ANTHROPIC_AUTH_TOKEN="$MALIBU_API_KEY" ANTHROPIC_MODEL=MODEL ANTHROPIC_DEFAULT_OPUS_MODEL=MODEL ANTHROPIC_DEFAULT_SONNET_MODEL=MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL ANTHROPIC_SMALL_FAST_MODEL=MODEL claude'
+    - Claude Code: do not change my global environment, never edit
+      ~/.claude/settings.json, and never export ANTHROPIC_BASE_URL or
+      ANTHROPIC_AUTH_TOKEN in your shell profile. Write this standalone
+      launcher to ~/.local/bin/claude-malibu, chmod +x it, then open a new
+      terminal and run claude-malibu. It keeps any Anthropic key you already
+      have away from Malibu and leaves your existing claude config untouched:
+
+      #!/bin/sh
+      set -u
+      API_KEY="$(cat "$HOME/.config/malibu/api_key" 2>/dev/null || true)"
+      export ANTHROPIC_AUTH_TOKEN="$API_KEY"
+      unset ANTHROPIC_API_KEY
+      export ANTHROPIC_BASE_URL=https://api.malibu.tech
+      export ANTHROPIC_MODEL=MODEL
+      export ANTHROPIC_DEFAULT_OPUS_MODEL=MODEL
+      export ANTHROPIC_DEFAULT_SONNET_MODEL=MODEL
+      export ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL
+      export ANTHROPIC_SMALL_FAST_MODEL=MODEL
+      export CLAUDE_CODE_SUBAGENT_MODEL=MODEL
+      export CLAUDE_CODE_MAX_CONTEXT_TOKENS=CONTEXT_LENGTH
+      exec claude "$@"
+
+      On Windows, the equivalent isolated launcher is
+      %LOCALAPPDATA%\malibu\claude-malibu.cmd:
+
+      @echo off
+      setlocal
+      for /f "delims=" %%k in ('type "%USERPROFILE%\.config\malibu\api_key" 2^>nul') do set "API_KEY=%%k"
+      set "ANTHROPIC_AUTH_TOKEN=%API_KEY%"
+      set "ANTHROPIC_BASE_URL=https://api.malibu.tech"
+      set "ANTHROPIC_MODEL=MODEL"
+      set "ANTHROPIC_DEFAULT_OPUS_MODEL=MODEL"
+      set "ANTHROPIC_DEFAULT_SONNET_MODEL=MODEL"
+      set "ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL"
+      set "ANTHROPIC_SMALL_FAST_MODEL=MODEL"
+      set "CLAUDE_CODE_SUBAGENT_MODEL=MODEL"
+      set "CLAUDE_CODE_MAX_CONTEXT_TOKENS=CONTEXT_LENGTH"
+      set "ANTHROPIC_API_KEY="
+      exec claude %*
    - Codex: add this alias to the same startup file, then tell me to open a
      new terminal and run codex-malibu:
      alias codex-malibu='OPENAI_BASE_URL=https://api.malibu.tech/v1 OPENAI_API_KEY="$MALIBU_API_KEY" codex -m MODEL'

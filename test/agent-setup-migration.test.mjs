@@ -126,12 +126,59 @@ test('SETUP.md keeps the key out of the transcript and the shell', async () => {
   for (const line of setup.split('\n').filter((l) => /Authorization: Bearer/.test(l))) {
     assert.match(line, /\$\(cat ~\/\.config\/malibu\/api_key\)/, line);
   }
-  // Claude Code and Codex get scoped aliases, not global provider overrides.
-  assert.match(setup, /alias claude-malibu='env -u ANTHROPIC_API_KEY /);
+  // Claude Code uses a standalone executable launcher; Codex keeps a scoped alias.
+  assert.match(setup, /~\/\.local\/bin\/claude-malibu/);
+  assert.match(setup, /chmod \+x/);
+  assert.match(setup, /export CLAUDE_CODE_SUBAGENT_MODEL=/);
+  assert.match(setup, /export CLAUDE_CODE_MAX_CONTEXT_TOKENS=/);
+  assert.match(setup, /exec claude "\$@"/);
+  assert.doesNotMatch(setup, /alias claude-malibu=/);
+  // API key read at runtime from the file, never inlined or echoed.
+  assert.match(setup, /API_KEY="\$\(cat "\$HOME\/\.config\/malibu\/api_key"/);
+  assert.match(setup, /alias codex-malibu=/);
   assert.match(setup, /key not saved; the reply is kept/);
   assert.match(setup, /never read any file in ~\/\.config\/malibu\//);
-  assert.match(setup, /alias codex-malibu=/);
-  assert.doesNotMatch(setup, /^\s*export (ANTHROPIC|OPENAI)_/m);
+  // Non-clobbering: only MALIBU_API_KEY is written to the startup file;
+  // ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN stay scoped to the launcher.
+  assert.match(setup, /export MALIBU_API_KEY="\$\(cat/);
+  assert.match(setup, />> STARTUP_FILE/);
+  const startupLines = setup.split('\n').filter((l) =>
+    /STARTUP_FILE|~\/\.(zshrc|bashrc|bash_profile)/.test(l)
+  );
+  for (const l of startupLines) {
+    assert.doesNotMatch(l, /export (ANTHROPIC_BASE_URL|ANTHROPIC_AUTH_TOKEN)/, 'no ANTHROPIC export to shell profile');
+  }
+  // ~/.claude/settings.json is never edited by the agent.
+  assert.match(setup, /never edit\s*~\/\.claude\/settings\.json/);
   assert.match(setup, /only credential/);
   assert.match(setup, /Paste an API key/);
+});
+
+test('claude-malibu launcher invariants across setup docs', async () => {
+  const setup = await read('public/SETUP.md');
+  const mdx = await read('docs/integrations/claude-code.mdx');
+  const llms = await read('public/llms.txt');
+  const files = {
+    'public/SETUP.md': setup,
+    'docs/integrations/claude-code.mdx': mdx,
+    'public/llms.txt': llms,
+  };
+  for (const [name, content] of Object.entries(files)) {
+    // No raw key material and no internal hostnames in public copy.
+    assert.doesNotMatch(content, /mp_[A-Za-z0-9_-]{8,}/, `${name} carries no key material`);
+    assert.doesNotMatch(content, /streamvc|macprovider/i, `${name} has no internal hostnames`);
+    // Non-clobbering note present on every surface.
+    assert.match(content, /~\/\.claude\/settings\.json/, `${name} references ~/.claude/settings.json`);
+  }
+  // Launcher details live in SETUP.md and the Claude Code integration doc.
+  for (const content of [setup, mdx]) {
+    assert.match(content, /~\/\.local\/bin\/claude-malibu/);
+    assert.match(content, /CLAUDE_CODE_SUBAGENT_MODEL/);
+    assert.match(content, /CLAUDE_CODE_MAX_CONTEXT_TOKENS/);
+    assert.match(content, /exec claude "\$@"/);
+    assert.doesNotMatch(content, /alias claude-malibu=/);
+  }
+  // llms.txt briefly surfaces the side-by-side launcher pattern.
+  assert.match(llms, /claude-malibu/);
+  assert.match(llms, /~\/\.local\/bin/);
 });
